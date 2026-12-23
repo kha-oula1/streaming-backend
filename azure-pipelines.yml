@@ -1,0 +1,113 @@
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  name: Default
+
+variables:
+  pythonVersion: '3.11'
+  stagingApp: 'streaming-backend-staging'
+  stagingAppName: 'streaming-backend-staging'
+  productionApp: 'streaming-backend'
+
+stages:
+  - stage: BuildAndTest
+    displayName: Build and Test
+    jobs:
+      - job: BuildAndTest
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '$(pythonVersion)'
+              addToPath: true
+
+          - script: |
+              python -m pip install -r requirements.txt
+              python -m pip install pytest
+            displayName: Install dependencies
+
+          - script: |
+              python -m pytest tests/ --junitxml=$(Common.TestResultsDirectory)/test-results.xml
+            displayName: Run tests
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: '$(Common.TestResultsDirectory)/test-results.xml'
+              failTaskOnFailedTests: true
+
+  - stage: DeployToStaging
+    displayName: Deploy to Staging
+    dependsOn: BuildAndTest
+    jobs:
+      - deployment: DeployToStaging
+        environment: staging
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: UsePythonVersion@0
+                  inputs:
+                    versionSpec: '$(pythonVersion)'
+                    addToPath: true
+
+                - script: python -m pip install -r requirements.txt
+                  displayName: Install dependencies
+
+                - task: AzureCLI@2
+                  inputs:
+                    azureSubscription: 'your-azure-subscription'
+                    scriptType: 'ps'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      npm install -g azure-functions-core-tools@4 --unsafe-perm true
+                      func azure functionapp publish $(stagingApp) --python
+
+  - stage: IntegrationTests
+    displayName: Integration Tests
+    dependsOn: DeployToStaging
+    jobs:
+      - job: VerifyStagingDeployment
+        steps:
+          - powershell: |
+              Start-Sleep -Seconds 30
+              $healthUrl = "https://$(stagingAppName).azurewebsites.net/api/health"
+              curl.exe --fail --silent --show-error $healthUrl
+              if ($LASTEXITCODE -ne 0) {
+                exit $LASTEXITCODE
+              }
+            displayName: Wait for staging and check health
+
+  - stage: DeployToProduction
+    displayName: Deploy to Production
+    dependsOn: IntegrationTests
+    jobs:
+      - deployment: DeployToProduction
+        environment: production
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: UsePythonVersion@0
+                  inputs:
+                    versionSpec: '$(pythonVersion)'
+                    addToPath: true
+
+                - script: python -m pip install -r requirements.txt
+                  displayName: Install dependencies
+
+                - task: AzureCLI@2
+                  inputs:
+                    azureSubscription: 'your-azure-subscription'
+                    scriptType: 'ps'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      npm install -g azure-functions-core-tools@4 --unsafe-perm true
+                      func azure functionapp publish $(productionApp) --python
