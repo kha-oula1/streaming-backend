@@ -105,7 +105,7 @@ stages:
 
                 - task: AzureCLI@2
                   inputs:
-                    azureSubscription: 'your-azure-subscription'
+                    azureSubscription: 'AzureServiceConnection'
                     scriptType: 'ps'
                     scriptLocation: 'inlineScript'
                     inlineScript: |
