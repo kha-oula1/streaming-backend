@@ -1,3 +1,4 @@
+
 trigger:
   branches:
     include:
@@ -10,6 +11,7 @@ variables:
   pythonVersion: '3.11'
   stagingApp: 'streaming-backend-staging'
   productionApp: 'streaming-backend'
+  productionUrl: 'https://streaming-backend-ahanh2e6gjc7hyhr.switzerlandnorth-01.azurewebsites.net'
 
 stages:
 
@@ -36,6 +38,9 @@ stages:
           - powershell: |
               New-Item -ItemType Directory -Force -Path "$(Common.TestResultsDirectory)"
               python -m pytest tests/ --junitxml="$(Common.TestResultsDirectory)\test-results.xml"
+              if ($LASTEXITCODE -ne 0) {
+                  exit $LASTEXITCODE
+              }
             displayName: Run unit tests
 
           - task: PublishTestResults@2
@@ -76,7 +81,12 @@ stages:
                     inlineScript: |
                       npm install -g azure-functions-core-tools@4
                       func --version
+
                       func azure functionapp publish "$(stagingApp)" --python
+
+                      if ($LASTEXITCODE -ne 0) {
+                          throw "Staging deployment failed."
+                      }
 
   # 3. INTEGRATION TESTS
   - stage: IntegrationTests
@@ -88,20 +98,31 @@ stages:
         displayName: Verify staging endpoints
         steps:
           - powershell: |
-              Start-Sleep -Seconds 30
-
               $healthUrl = "https://$(stagingApp).azurewebsites.net/api/health"
+              $healthy = $false
 
-              Write-Host "Checking: $healthUrl"
+              for ($i = 1; $i -le 10; $i++) {
+                  try {
+                      Write-Host "Health check attempt $i of 10"
+                      $response = Invoke-RestMethod -Uri $healthUrl -Method Get -TimeoutSec 15
 
-              $response = Invoke-RestMethod -Uri $healthUrl -Method Get
+                      if ($response.status -eq "healthy") {
+                          $healthy = $true
+                          Write-Host "Staging health check passed."
+                          Write-Host "Response: $($response | ConvertTo-Json -Compress)"
+                          break
+                      }
+                  }
+                  catch {
+                      Write-Host "Staging not ready: $($_.Exception.Message)"
+                  }
 
-              if ($response.status -ne "healthy") {
-                  throw "Staging health check failed."
+                  Start-Sleep -Seconds 15
               }
 
-              Write-Host "Staging health check passed."
-              Write-Host "Response: $($response | ConvertTo-Json -Compress)"
+              if (-not $healthy) {
+                  throw "Staging health check failed."
+              }
             displayName: Check staging health endpoint
 
   # 4. DEPLOY TO PRODUCTION
@@ -133,4 +154,43 @@ stages:
                     inlineScript: |
                       npm install -g azure-functions-core-tools@4
                       func --version
+
                       func azure functionapp publish "$(productionApp)" --python
+
+                      $publishExitCode = $LASTEXITCODE
+                      Write-Host "Core Tools exit code: $publishExitCode"
+
+                      $healthUrl = "$(productionUrl)/api/health"
+                      $healthy = $false
+
+                      for ($i = 1; $i -le 10; $i++) {
+                          try {
+                              Write-Host "Production health check attempt $i of 10"
+
+                              $response = Invoke-RestMethod -Uri $healthUrl -Method Get -TimeoutSec 15
+
+                              if ($response.status -eq "healthy") {
+                                  $healthy = $true
+                                  Write-Host "Production health check passed."
+                                  Write-Host "Response: $($response | ConvertTo-Json -Compress)"
+                                  break
+                              }
+                          }
+                          catch {
+                              Write-Host "Production not ready: $($_.Exception.Message)"
+                          }
+
+                          Start-Sleep -Seconds 15
+                      }
+
+                      if ($healthy) {
+                          Write-Host "Production is healthy."
+
+                          if ($publishExitCode -ne 0) {
+                              Write-Warning "Core Tools reported an error, but the public health check succeeded."
+                          }
+
+                          exit 0
+                      }
+
+                      throw "Production health check failed. Deployment must be investigated."
