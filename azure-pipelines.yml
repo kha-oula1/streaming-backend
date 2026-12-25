@@ -39,11 +39,14 @@ stages:
               testResultsFiles: '$(Common.TestResultsDirectory)/test-results.xml'
               failTaskOnFailedTests: true
 
+  
   - stage: DeployToStaging
     displayName: Deploy to Staging
     dependsOn: BuildAndTest
+    condition: succeeded()
     jobs:
       - deployment: DeployToStaging
+        displayName: Deploy application to staging
         environment: staging
         strategy:
           runOnce:
@@ -56,17 +59,15 @@ stages:
                     versionSpec: '$(pythonVersion)'
                     addToPath: true
 
-                - script: python -m pip install -r requirements.txt
-                  displayName: Install dependencies
-
                 - task: AzureCLI@2
+                  displayName: Deploy to Staging Function App
                   inputs:
                     azureSubscription: 'AzureServiceConnection'
                     scriptType: 'ps'
                     scriptLocation: 'inlineScript'
                     inlineScript: |
-                      npm install -g azure-functions-core-tools@4 --unsafe-perm true
-                      func azure functionapp publish $(stagingApp) --python
+                      npm install -g azure-functions-core-tools@4
+                      func azure functionapp publish "$(stagingApp)" --python
 
   - stage: IntegrationTests
     displayName: Integration Tests
