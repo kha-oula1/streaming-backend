@@ -1,4 +1,3 @@
-
 import json
 import logging
 import os
@@ -7,18 +6,12 @@ from typing import Any
 
 import requests
 
-
 GEMINI_API_URL = (
     "https://generativelanguage.googleapis.com/v1beta/"
     "models/gemini-2.5-flash:generateContent"
 )
 
-VALID_CATEGORIES = {
-    "clean",
-    "toxic",
-    "spam",
-    "harassment"
-}
+VALID_CATEGORIES = {"clean", "toxic", "spam", "harassment"}
 
 
 def _fail_open(reason: str) -> dict[str, Any]:
@@ -26,19 +19,13 @@ def _fail_open(reason: str) -> dict[str, Any]:
     If Gemini is unavailable, allow the message.
     """
 
-    logging.error(
-        "Message moderation unavailable: %s",
-        reason
-    )
+    logging.error("Message moderation unavailable: %s", reason)
 
     return {
         "is_allowed": True,
         "category": "clean",
         "confidence": 0.0,
-        "reason": (
-            "Moderation unavailable; "
-            "message allowed by fail-open policy."
-        )
+        "reason": ("Moderation unavailable; " "message allowed by fail-open policy."),
     }
 
 
@@ -48,9 +35,7 @@ def _strip_markdown_code_block(text: str) -> str:
     stripped = text.strip()
 
     match = re.fullmatch(
-        r"```(?:json)?\s*(.*?)\s*```",
-        stripped,
-        re.DOTALL | re.IGNORECASE
+        r"```(?:json)?\s*(.*?)\s*```", stripped, re.DOTALL | re.IGNORECASE
     )
 
     return match.group(1) if match else stripped
@@ -71,9 +56,7 @@ def check_message(message_content: str) -> dict[str, Any]:
     api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
-        return _fail_open(
-            "GEMINI_API_KEY is not configured"
-        )
+        return _fail_open("GEMINI_API_KEY is not configured")
 
     prompt = f"""
 You are an AI content moderation system for a live-stream chat.
@@ -118,44 +101,28 @@ Message to analyze:
 """
 
     payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt}
-                ]
-            }
-        ],
+        "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
-            "temperature": 0.0
-        }
+            "temperature": 0.0,
+        },
     }
 
     try:
         response = requests.post(
-            GEMINI_API_URL,
-            params={"key": api_key},
-            json=payload,
-            timeout=30
+            GEMINI_API_URL, params={"key": api_key}, json=payload, timeout=30
         )
 
         response.raise_for_status()
 
         response_data = response.json()
 
-        response_text = (
-            response_data["candidates"][0]
-            ["content"]["parts"][0]["text"]
-        )
+        response_text = response_data["candidates"][0]["content"]["parts"][0]["text"]
 
-        result = json.loads(
-            _strip_markdown_code_block(response_text)
-        )
+        result = json.loads(_strip_markdown_code_block(response_text))
 
         if not isinstance(result, dict):
-            raise ValueError(
-                "Gemini response is not a JSON object"
-            )
+            raise ValueError("Gemini response is not a JSON object")
 
         is_allowed = result.get("is_allowed")
         category = result.get("category")
@@ -183,8 +150,7 @@ Message to analyze:
 
         if is_allowed != expected_allowed:
             logging.warning(
-                "Inconsistent Gemini decision. "
-                "Using category to determine decision."
+                "Inconsistent Gemini decision. " "Using category to determine decision."
             )
 
             is_allowed = expected_allowed
@@ -193,15 +159,14 @@ Message to analyze:
             "is_allowed": is_allowed,
             "category": category,
             "confidence": float(confidence),
-            "reason": reason
+            "reason": reason,
         }
 
         logging.info(
-            "Moderation result: category=%s, "
-            "allowed=%s, confidence=%.2f",
+            "Moderation result: category=%s, " "allowed=%s, confidence=%.2f",
             category,
             is_allowed,
-            confidence
+            confidence,
         )
 
         return moderation_result
@@ -211,10 +176,9 @@ Message to analyze:
         KeyError,
         IndexError,
         TypeError,
-        ValueError
+        ValueError,
     ) as exc:
 
         return _fail_open(
-            f"Gemini request or response failed "
-            f"({type(exc).__name__})"
+            f"Gemini request or response failed " f"({type(exc).__name__})"
         )

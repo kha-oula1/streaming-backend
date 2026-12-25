@@ -1,4 +1,3 @@
-
 import json
 from unittest.mock import Mock
 
@@ -19,18 +18,24 @@ def test_clean_message_is_allowed(monkeypatch):
 
     response = Mock()
     response.json.return_value = {
-        "candidates": [{
-            "content": {
-                "parts": [{
-                    "text": json.dumps({
-                        "is_allowed": True,
-                        "category": "clean",
-                        "confidence": 0.99,
-                        "reason": "Normal message"
-                    })
-                }]
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": json.dumps(
+                                {
+                                    "is_allowed": True,
+                                    "category": "clean",
+                                    "confidence": 0.99,
+                                    "reason": "Normal message",
+                                }
+                            )
+                        }
+                    ]
+                }
             }
-        }]
+        ]
     }
     response.raise_for_status.return_value = None
 
@@ -47,18 +52,24 @@ def test_harassment_message_is_rejected(monkeypatch):
 
     response = Mock()
     response.json.return_value = {
-        "candidates": [{
-            "content": {
-                "parts": [{
-                    "text": json.dumps({
-                        "is_allowed": False,
-                        "category": "harassment",
-                        "confidence": 0.95,
-                        "reason": "Threatening language"
-                    })
-                }]
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": json.dumps(
+                                {
+                                    "is_allowed": False,
+                                    "category": "harassment",
+                                    "confidence": 0.95,
+                                    "reason": "Threatening language",
+                                }
+                            )
+                        }
+                    ]
+                }
             }
-        }]
+        ]
     }
     response.raise_for_status.return_value = None
 

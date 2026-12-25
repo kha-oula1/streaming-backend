@@ -1,4 +1,3 @@
-
 import datetime
 import json
 import logging
@@ -20,6 +19,7 @@ DATABASE_NAME = "streamingdb"
 # --------------------------------------------------
 # COSMOS DB CONNECTION
 # --------------------------------------------------
+
 
 def get_container(container_name: str):
     """Connect to a Cosmos DB container."""
@@ -62,7 +62,7 @@ def json_response(data: dict, status_code: int = 200):
     return func.HttpResponse(
         json.dumps(data, ensure_ascii=False),
         status_code=status_code,
-        mimetype="application/json"
+        mimetype="application/json",
     )
 
 
@@ -70,42 +70,27 @@ def json_response(data: dict, status_code: int = 200):
 # ROUTE 1: POST /api/message
 # --------------------------------------------------
 
-@app.route(
-    route="message",
-    methods=["POST"],
-    auth_level=func.AuthLevel.ANONYMOUS
-)
+
+@app.route(route="message", methods=["POST"], auth_level=func.AuthLevel.ANONYMOUS)
 def message(req: func.HttpRequest) -> func.HttpResponse:
     """Moderate and store an incoming chat message."""
 
     try:
         body = req.get_json()
     except ValueError:
-        return json_response(
-            {"error": "Invalid JSON body."},
-            400
-        )
+        return json_response({"error": "Invalid JSON body."}, 400)
 
     if not isinstance(body, dict):
-        return json_response(
-            {"error": "Request body must be a JSON object."},
-            400
-        )
+        return json_response({"error": "Request body must be a JSON object."}, 400)
 
     content = body.get("content")
     username = body.get("username", "anonymous")
 
     if not isinstance(content, str) or not content.strip():
-        return json_response(
-            {"error": "A non-empty content field is required."},
-            400
-        )
+        return json_response({"error": "A non-empty content field is required."}, 400)
 
     if not isinstance(username, str) or not username.strip():
-        return json_response(
-            {"error": "Username must be a non-empty string."},
-            400
-        )
+        return json_response({"error": "Username must be a non-empty string."}, 400)
 
     username = username.strip()
 
@@ -115,38 +100,24 @@ def message(req: func.HttpRequest) -> func.HttpResponse:
     try:
         moderation_result = check_message(content.strip())
 
-        logging.info(
-            "Moderation result: %s",
-            json.dumps(moderation_result)
-        )
+        logging.info("Moderation result: %s", json.dumps(moderation_result))
 
     except Exception:
         logging.exception("Moderation service failed")
 
-        return json_response(
-            {"error": "Moderation service failed."},
-            500
-        )
+        return json_response({"error": "Moderation service failed."}, 500)
 
     if not isinstance(moderation_result, dict):
-        return json_response(
-            {"error": "Invalid moderation response."},
-            500
-        )
+        return json_response({"error": "Invalid moderation response."}, 500)
 
     if not isinstance(moderation_result.get("is_allowed"), bool):
-        return json_response(
-            {"error": "Invalid moderation decision."},
-            500
-        )
+        return json_response({"error": "Invalid moderation decision."}, 500)
 
     created_message = {
         "id": str(uuid.uuid4()),
         "content": content.strip(),
         "username": username,
-        "timestamp": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat()
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
 
     # Step 2: Handle rejected messages
@@ -156,7 +127,7 @@ def message(req: func.HttpRequest) -> func.HttpResponse:
             **created_message,
             "category": moderation_result.get("category", "unknown"),
             "confidence": moderation_result.get("confidence", 0.0),
-            "reason": moderation_result.get("reason", "")
+            "reason": moderation_result.get("reason", ""),
         }
 
         try:
@@ -167,32 +138,31 @@ def message(req: func.HttpRequest) -> func.HttpResponse:
             logging.warning(
                 "Violation saved successfully: id=%s category=%s",
                 violation["id"],
-                violation["category"]
+                violation["category"],
             )
 
-            return json_response({
-                "message": "Message rejected by moderation.",
-                "id": violation["id"],
-                "category": violation["category"],
-                "confidence": violation["confidence"],
-                "reason": violation["reason"]
-            }, 403)
+            return json_response(
+                {
+                    "message": "Message rejected by moderation.",
+                    "id": violation["id"],
+                    "category": violation["category"],
+                    "confidence": violation["confidence"],
+                    "reason": violation["reason"],
+                },
+                403,
+            )
 
         except CosmosHttpResponseError:
             logging.exception("Cosmos DB violation insertion failed")
 
             return json_response(
-                {"error": "Failed to save violation in Cosmos DB."},
-                500
+                {"error": "Failed to save violation in Cosmos DB."}, 500
             )
 
         except Exception:
             logging.exception("Violation storage error")
 
-            return json_response(
-                {"error": "Unexpected violation storage error."},
-                500
-            )
+            return json_response({"error": "Unexpected violation storage error."}, 500)
 
     # Step 3: Store allowed messages
     try:
@@ -200,104 +170,65 @@ def message(req: func.HttpRequest) -> func.HttpResponse:
 
         container.create_item(body=created_message)
 
-        logging.info(
-            "Normal message saved: id=%s",
-            created_message["id"]
-        )
+        logging.info("Normal message saved: id=%s", created_message["id"])
 
         return json_response(created_message, 200)
 
     except CosmosHttpResponseError:
         logging.exception("Cosmos DB message insertion failed")
 
-        return json_response(
-            {"error": "Failed to save message in Cosmos DB."},
-            500
-        )
+        return json_response({"error": "Failed to save message in Cosmos DB."}, 500)
 
     except Exception:
         logging.exception("Message storage error")
 
-        return json_response(
-            {"error": "Unexpected message storage error."},
-            500
-        )
+        return json_response({"error": "Unexpected message storage error."}, 500)
 
 
 # --------------------------------------------------
 # ROUTE 2: GET /api/messages
 # --------------------------------------------------
 
-@app.route(
-    route="messages",
-    methods=["GET"],
-    auth_level=func.AuthLevel.ANONYMOUS
-)
+
+@app.route(route="messages", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
 def messages(req: func.HttpRequest) -> func.HttpResponse:
     """Retrieve normal messages from Cosmos DB."""
 
     try:
         container = get_container("messages")
 
-        items = list(
-            container.read_all_items()
-        )
+        items = list(container.read_all_items())
 
-        metadata_fields = {
-            "_rid",
-            "_self",
-            "_etag",
-            "_attachments",
-            "_ts"
-        }
+        metadata_fields = {"_rid", "_self", "_etag", "_attachments", "_ts"}
 
         results = [
-            {
-                key: value
-                for key, value in item.items()
-                if key not in metadata_fields
-            }
+            {key: value for key, value in item.items() if key not in metadata_fields}
             for item in items
         ]
 
-        return json_response({
-            "messages": results,
-            "count": len(results)
-        })
+        return json_response({"messages": results, "count": len(results)})
 
     except CosmosHttpResponseError:
         logging.exception("Failed to retrieve messages")
 
-        return json_response(
-            {"error": "Cosmos DB retrieval failed."},
-            500
-        )
+        return json_response({"error": "Cosmos DB retrieval failed."}, 500)
 
     except Exception:
         logging.exception("Unexpected messages retrieval error")
 
-        return json_response(
-            {"error": "Unexpected error retrieving messages."},
-            500
-        )
+        return json_response({"error": "Unexpected error retrieving messages."}, 500)
 
 
 # --------------------------------------------------
 # ROUTE 3: GET /api/health
 # --------------------------------------------------
 
-@app.route(
-    route="health",
-    methods=["GET"],
-    auth_level=func.AuthLevel.ANONYMOUS
-)
+
+@app.route(route="health", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
 def health(req: func.HttpRequest) -> func.HttpResponse:
     """Check API availability."""
 
-    return json_response({
-        "status": "healthy",
-        "service": "streaming-backend"
-    })
+    return json_response({"status": "healthy", "service": "streaming-backend"})
 
 
 # --------------------------------------------------
@@ -305,30 +236,26 @@ def health(req: func.HttpRequest) -> func.HttpResponse:
 # Optional query parameter: category
 # --------------------------------------------------
 
-@app.route(
-    route="violations",
-    methods=["GET"],
-    auth_level=func.AuthLevel.ANONYMOUS
-)
+
+@app.route(route="violations", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
 def get_violations(req: func.HttpRequest) -> func.HttpResponse:
     """Retrieve moderation violations with optional filtering."""
 
     category = req.params.get("category")
 
-    allowed_categories = {
-        "toxic",
-        "spam",
-        "harassment"
-    }
+    allowed_categories = {"toxic", "spam", "harassment"}
 
     if category:
         category = category.strip().lower()
 
         if category not in allowed_categories:
-            return json_response({
-                "error": "Invalid category.",
-                "allowed_categories": sorted(allowed_categories)
-            }, 400)
+            return json_response(
+                {
+                    "error": "Invalid category.",
+                    "allowed_categories": sorted(allowed_categories),
+                },
+                400,
+            )
 
     try:
         container = get_container("violations")
@@ -339,71 +266,44 @@ def get_violations(req: func.HttpRequest) -> func.HttpResponse:
         if category:
             query += " WHERE LOWER(c.category) = @category"
 
-            parameters.append({
-                "name": "@category",
-                "value": category
-            })
+            parameters.append({"name": "@category", "value": category})
 
         query += " ORDER BY c.timestamp DESC"
 
         items = list(
             container.query_items(
-                query=query,
-                parameters=parameters,
-                enable_cross_partition_query=True
+                query=query, parameters=parameters, enable_cross_partition_query=True
             )
         )
 
-        metadata_fields = {
-            "_rid",
-            "_self",
-            "_etag",
-            "_attachments",
-            "_ts"
-        }
+        metadata_fields = {"_rid", "_self", "_etag", "_attachments", "_ts"}
 
         results = [
-            {
-                key: value
-                for key, value in item.items()
-                if key not in metadata_fields
-            }
+            {key: value for key, value in item.items() if key not in metadata_fields}
             for item in items
         ]
 
-        logging.info(
-            "Retrieved %d violations. Category=%s",
-            len(results),
-            category
-        )
+        logging.info("Retrieved %d violations. Category=%s", len(results), category)
 
-        return json_response({
-            "violations": results,
-            "category": category,
-            "count": len(results)
-        })
+        return json_response(
+            {"violations": results, "category": category, "count": len(results)}
+        )
 
     except CosmosHttpResponseError:
         logging.exception("Cosmos DB violation retrieval failed")
 
         return json_response(
-            {"error": "Failed to retrieve violations from Cosmos DB."},
-            500
+            {"error": "Failed to retrieve violations from Cosmos DB."}, 500
         )
 
     except Exception:
         logging.exception("Unexpected violations retrieval error")
 
-        return json_response(
-            {"error": "Unexpected error retrieving violations."},
-            500
-        )
+        return json_response({"error": "Unexpected error retrieving violations."}, 500)
 
 
 @app.route(
-    route="stats/{stream_id}",
-    methods=["GET"],
-    auth_level=func.AuthLevel.ANONYMOUS
+    route="stats/{stream_id}", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS
 )
 def get_stream_stats(req: func.HttpRequest) -> func.HttpResponse:
     stream_id = req.route_params.get("stream_id")
@@ -413,34 +313,38 @@ def get_stream_stats(req: func.HttpRequest) -> func.HttpResponse:
     stream_id = stream_id.strip()
     try:
         container = get_activity_container("stats")
-        items = list(container.query_items(
-            query="SELECT TOP 1 * FROM c WHERE c.stream_id = @stream_id",
-            parameters=[{"name": "@stream_id", "value": stream_id}],
-            enable_cross_partition_query=True
-        ))
+        items = list(
+            container.query_items(
+                query="SELECT TOP 1 * FROM c WHERE c.stream_id = @stream_id",
+                parameters=[{"name": "@stream_id", "value": stream_id}],
+                enable_cross_partition_query=True,
+            )
+        )
         stats = items[0] if items else {}
 
-        return json_response({
-            "stream_id": stream_id,
-            "follower_count": stats.get("follower_count", 0),
-            "sub_count": stats.get("sub_count", 0),
-            "total_donations": stats.get("total_donations", 0)
-        })
+        return json_response(
+            {
+                "stream_id": stream_id,
+                "follower_count": stats.get("follower_count", 0),
+                "sub_count": stats.get("sub_count", 0),
+                "total_donations": stats.get("total_donations", 0),
+            }
+        )
     except RuntimeError:
         logging.exception("Stream stats storage is not configured")
-        return json_response(
-            {"error": "Stream stats storage is not configured."},
-            503
-        )
+        return json_response({"error": "Stream stats storage is not configured."}, 503)
     except CosmosHttpResponseError:
         logging.exception("Cosmos DB stream stats retrieval failed")
         return json_response(
-            {"error": "Failed to retrieve stream stats from Cosmos DB."},
-            500
+            {"error": "Failed to retrieve stream stats from Cosmos DB."}, 500
         )
 
 
-@app.route(route="violations/{violation_id}", methods=["PATCH"], auth_level=func.AuthLevel.ANONYMOUS)
+@app.route(
+    route="violations/{violation_id}",
+    methods=["PATCH"],
+    auth_level=func.AuthLevel.ANONYMOUS,
+)
 def update_violation(req: func.HttpRequest) -> func.HttpResponse:
     try:
         violation_id = req.route_params.get("violation_id")
@@ -452,30 +356,25 @@ def update_violation(req: func.HttpRequest) -> func.HttpResponse:
 
         if action not in ("approve", "reject"):
             return json_response(
-                {"error": "Action must be approve or reject"},
-                status_code=400
+                {"error": "Action must be approve or reject"}, status_code=400
             )
 
         if not moderator_id:
-            return json_response(
-                {"error": "moderatorId is required"},
-                status_code=400
-            )
+            return json_response({"error": "moderatorId is required"}, status_code=400)
 
         container = get_container("violations")
 
         query = "SELECT * FROM c WHERE c.id = @id"
-        items = list(container.query_items(
-            query=query,
-            parameters=[{"name": "@id", "value": violation_id}],
-            enable_cross_partition_query=True
-        ))
+        items = list(
+            container.query_items(
+                query=query,
+                parameters=[{"name": "@id", "value": violation_id}],
+                enable_cross_partition_query=True,
+            )
+        )
 
         if not items:
-            return json_response(
-                {"error": "Violation not found"},
-                status_code=404
-            )
+            return json_response({"error": "Violation not found"}, status_code=404)
 
         violation = items[0]
         violation["status"] = "approved" if action == "approve" else "rejected"
@@ -485,15 +384,9 @@ def update_violation(req: func.HttpRequest) -> func.HttpResponse:
             datetime.timezone.utc
         ).isoformat()
 
-        container.replace_item(
-            item=violation["id"],
-            body=violation
-        )
+        container.replace_item(item=violation["id"], body=violation)
 
-        return json_response({
-            "success": True,
-            "violation": violation
-        })
+        return json_response({"success": True, "violation": violation})
 
     except Exception as e:
         logging.exception("Error updating violation")
@@ -501,24 +394,17 @@ def update_violation(req: func.HttpRequest) -> func.HttpResponse:
 
 
 @app.queue_trigger(
-    arg_name="msg",
-    queue_name="alerts",
-    connection="AzureWebJobsStorage"
+    arg_name="msg", queue_name="alerts", connection="AzureWebJobsStorage"
 )
 @app.durable_client_input(client_name="client")
 async def start_event_from_queue(
-    msg: func.QueueMessage,
-    client: df.DurableOrchestrationClient
+    msg: func.QueueMessage, client: df.DurableOrchestrationClient
 ) -> None:
     event_data = json.loads(msg.get_body().decode("utf-8"))
     if not isinstance(event_data, dict):
         raise ValueError("Alert queue messages must contain a JSON object.")
 
-    instance_id = await client.start_new(
-        "event_orchestrator",
-        None,
-        event_data
-    )
+    instance_id = await client.start_new("event_orchestrator", None, event_data)
     logging.info("Started event orchestration %s from alerts queue", instance_id)
 
 
@@ -528,24 +414,23 @@ def event_orchestrator(context: df.DurableOrchestrationContext):
     tasks = [
         context.call_activity("update_stats", event_data),
         context.call_activity("send_alert", event_data),
-        context.call_activity("log_analytics", event_data)
+        context.call_activity("log_analytics", event_data),
     ]
     results = yield context.task_all(tasks)
-    return {
-        "status": "completed",
-        "results": results
-    }
+    return {"status": "completed", "results": results}
 
 
 @app.activity_trigger(input_name="event_data")
 def update_stats(event_data: dict) -> dict:
     stream_id = get_stream_id(event_data)
     stats_container = get_activity_container("stats")
-    existing_stats = list(stats_container.query_items(
-        query="SELECT TOP 1 * FROM c WHERE c.stream_id = @stream_id",
-        parameters=[{"name": "@stream_id", "value": stream_id}],
-        enable_cross_partition_query=True
-    ))
+    existing_stats = list(
+        stats_container.query_items(
+            query="SELECT TOP 1 * FROM c WHERE c.stream_id = @stream_id",
+            parameters=[{"name": "@stream_id", "value": stream_id}],
+            enable_cross_partition_query=True,
+        )
+    )
 
     if existing_stats:
         stats = existing_stats[0]
@@ -555,7 +440,7 @@ def update_stats(event_data: dict) -> dict:
             "stream_id": stream_id,
             "follower_count": 0,
             "sub_count": 0,
-            "total_donations": 0
+            "total_donations": 0,
         }
 
     stats.setdefault("follower_count", 0)
@@ -587,13 +472,10 @@ def update_stats(event_data: dict) -> dict:
 def send_alert(event_data: dict) -> dict:
     alert_message = "New {type} from {username}!".format(
         type=event_data.get("type", "event"),
-        username=event_data.get("username", "anonymous")
+        username=event_data.get("username", "anonymous"),
     )
     logging.info("Stream alert: %s", alert_message)
-    return {
-        "status": "sent",
-        "message": alert_message
-    }
+    return {"status": "sent", "message": alert_message}
 
 
 @app.activity_trigger(input_name="event_data")
@@ -604,28 +486,18 @@ def log_analytics(event_data: dict) -> dict:
         "type": event_data["type"],
         "username": event_data.get("username"),
         "amount": event_data.get("amount", 0),
-        "timestamp": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat()
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
 
     analytics_container = get_activity_container("analytics")
     analytics_container.create_item(body=document)
-    return {
-        "status": "logged",
-        "document_id": document["id"]
-    }
+    return {"status": "logged", "document_id": document["id"]}
 
 
-@app.route(
-    route="event",
-    methods=["POST"],
-    auth_level=func.AuthLevel.ANONYMOUS
-)
+@app.route(route="event", methods=["POST"], auth_level=func.AuthLevel.ANONYMOUS)
 @app.durable_client_input(client_name="client")
 async def start_event_from_http(
-    req: func.HttpRequest,
-    client: df.DurableOrchestrationClient
+    req: func.HttpRequest, client: df.DurableOrchestrationClient
 ) -> func.HttpResponse:
     try:
         event_data = req.get_json()
@@ -635,10 +507,6 @@ async def start_event_from_http(
     if not isinstance(event_data, dict):
         return json_response({"error": "Request body must be a JSON object."}, 400)
 
-    instance_id = await client.start_new(
-        "event_orchestrator",
-        None,
-        event_data
-    )
+    instance_id = await client.start_new("event_orchestrator", None, event_data)
     logging.info("Started event orchestration %s from HTTP request", instance_id)
     return client.create_check_status_response(req, instance_id)
