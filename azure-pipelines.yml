@@ -15,7 +15,30 @@ variables:
 
 stages:
 
-  # 1. BUILD AND TEST
+  # 1. CODE QUALITY
+  - stage: CodeQuality
+    displayName: Code Quality
+    jobs:
+      - job: CodeQuality
+        displayName: Run Python lint and formatting checks
+        steps:
+          - checkout: self
+
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '$(pythonVersion)'
+              addToPath: true
+
+          - script: python -m pip install flake8 black
+            displayName: Install code quality tools
+
+          - script: python -m flake8 . --select=E9,F63,F7,F82 --show-source
+            displayName: Check serious Python errors
+
+          - script: python -m black --check .
+            displayName: Check Python formatting
+
+  # 2. BUILD AND TEST
   - stage: BuildAndTest
     displayName: Build and Test
     jobs:
@@ -52,7 +75,7 @@ stages:
               failTaskOnFailedTests: true
               testRunTitle: 'Python Unit Tests'
 
-  # 2. DEPLOY TO STAGING
+  # 3. DEPLOY TO STAGING
   - stage: DeployToStaging
     displayName: Deploy to Staging
     dependsOn: BuildAndTest
@@ -88,7 +111,7 @@ stages:
                           throw "Staging deployment failed."
                       }
 
-  # 3. INTEGRATION TESTS
+  # 4. INTEGRATION TESTS
   - stage: IntegrationTests
     displayName: Integration Tests
     dependsOn: DeployToStaging
@@ -125,7 +148,7 @@ stages:
               }
             displayName: Check staging health endpoint
 
-  # 4. DEPLOY TO PRODUCTION
+  # 5. DEPLOY TO PRODUCTION
   - stage: DeployToProduction
     displayName: Deploy to Production
     dependsOn: IntegrationTests
