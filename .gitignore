@@ -1,52 +1,74 @@
-bin/
-**/bin/
-!Modules/**
-obj
-csx
-.vs
-edge
-Publish
 
-*.user
-*.suo
-*.cscfg
-*.Cache
-project.lock.json
-
-/packages
-/TestResults
-
-/tools/NuGet.exe
-/App_Data
-/secrets
-/data
-.secrets
-appsettings.json
-local.settings.json
-
-node_modules
-dist
-
-# Local python packages
-.python_packages/
-
-# Python Environments
-.env
-.venv
-env/
+# Python virtual environments
+.venv/
 venv/
+env/
 ENV/
-env.bak/
-venv.bak/
+*.venv
 
-# Byte-compiled / optimized / DLL files
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+local.settings.json
+secrets/
+.secrets/
+*.pem
+*.key
+
+# Python cache
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# Azurite artifacts
-__blobstorage__
-__queuestorage__
-__tablestorage__
+# Python packages
+.python_packages/
+build/
+dist/
+*.egg-info/
+
+# Azure Functions
 __azurite_db*__.json
-AzuriteConfig
+__blobstorage__/
+__queuestorage__/
+__tablestorage__/
+
+# Test results
+TestResults/
+.pytest_cache/
+
+# IDE and editor
+.vscode/
+.idea/
+.vs/
+*.user
+*.suo
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+
+# Node.js
+node_modules/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Local databases and data
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# .NET leftovers
+bin/
+obj/
+csx/
+Publish/
