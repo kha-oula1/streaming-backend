@@ -4,8 +4,6 @@ trigger:
     include:
       - main
 
-# Pool Azure DevOps : le nom du pool est Default,
-# et non DESKTOP ou DESKTOP-JDFC70C.
 pool:
   name: Default
 
