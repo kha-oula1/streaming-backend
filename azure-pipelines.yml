@@ -4,7 +4,7 @@ trigger:
       - main
 
 pool:
-  name: Default
+  name: DESKTOP-JDFC70C
 
 variables:
   pythonVersion: '3.11'
