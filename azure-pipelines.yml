@@ -1,4 +1,3 @@
-
 trigger:
   branches:
     include:
@@ -10,7 +9,6 @@ pool:
 variables:
   pythonVersion: '3.11'
   stagingApp: 'streaming-backend-staging'
-  stagingAppName: 'streaming-backend-staging'
   productionApp: 'streaming-backend'
 
 stages:
@@ -87,24 +85,23 @@ stages:
     condition: succeeded()
     jobs:
       - job: VerifyStagingDeployment
-        displayName: Verify staging health endpoint
+        displayName: Verify staging endpoints
         steps:
           - powershell: |
               Start-Sleep -Seconds 30
 
-              $healthUrl = "https://$(stagingAppName).azurewebsites.net/api/health"
+              $healthUrl = "https://$(stagingApp).azurewebsites.net/api/health"
 
               Write-Host "Checking: $healthUrl"
 
-              $response = curl.exe --fail --silent --show-error $healthUrl
+              $response = Invoke-RestMethod -Uri $healthUrl -Method Get
 
-              if ($LASTEXITCODE -ne 0) {
-                  Write-Error "Staging health check failed."
-                  exit 1
+              if ($response.status -ne "healthy") {
+                  throw "Staging health check failed."
               }
 
-              Write-Host "Staging response:"
-              Write-Host $response
+              Write-Host "Staging health check passed."
+              Write-Host "Response: $($response | ConvertTo-Json -Compress)"
             displayName: Check staging health endpoint
 
   # 4. DEPLOY TO PRODUCTION
