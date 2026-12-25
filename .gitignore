@@ -11,6 +11,7 @@ ENV/
 .env.*
 !.env.example
 local.settings.json
+host.json
 secrets/
 .secrets/
 *.pem
